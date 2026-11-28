@@ -31,7 +31,9 @@ h1{font-size:clamp(26px,4vw,38px);line-height:1.08;margin:4px 0 6px;text-wrap:ba
 .stage{position:relative;aspect-ratio:4/3;border-radius:14px;overflow:hidden;background:var(--ply);display:grid;place-items:center;border:2px dashed light-dark(#cdbd9f,#5a5040)}
 .stage.has{border:0}
 .stage img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#111}
-.drop{text-align:center;padding:20px;cursor:pointer}
+.drop{text-align:center;padding:20px}
+.pickbtn{min-height:48px;padding:0 20px;border-radius:12px;border:0;background:var(--acc);color:#fff;font:inherit;font-size:16px;font-weight:700;cursor:pointer}
+.pickbtn+.pickbtn{background:var(--ink);color:var(--bg)}
 .drop svg{width:64px;height:64px;margin-bottom:8px}
 .drop strong{display:block;font-size:18px}.drop small{color:var(--mute)}
 .after{clip-path:inset(0 0 0 var(--cut,50%))}
@@ -67,7 +69,7 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
 </style>
 </head>
 <body>
-<header><b>Мебель<span>.</span>AI <small style="font-weight:400;font-size:12px;opacity:.6">v4</small></b><button class="ghost" id="setBtn">Настройки</button></header>
+<header><b>Мебель<span>.</span>AI <small style="font-weight:400;font-size:12px;opacity:.6">v5</small></b><button class="ghost" id="setBtn">Настройки</button></header>
 <main>
   <section>
     <h1>Покажите клиенту мебель в его комнате</h1>
@@ -76,7 +78,11 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
       <div class="stage" id="stage">
         <div class="drop" id="drop">
           <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3"><rect x="6" y="16" width="52" height="38" rx="6"/><path d="M22 16l4-7h12l4 7"/><circle cx="32" cy="35" r="10"/></svg>
-          <strong>Сфотографировать комнату</strong><small>или выбрать фото из галереи</small>
+          <strong>Добавьте фото комнаты</strong>
+          <div class="row" style="justify-content:center">
+            <button class="pickbtn" id="camBtn" type="button">Камера</button>
+            <button class="pickbtn" id="galBtn" type="button">Из галереи</button>
+          </div>
         </div>
         <img id="before" alt="Комната до" hidden>
         <img id="after" class="after" alt="Комната с мебелью" hidden>
@@ -85,9 +91,11 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
         <input type="range" class="cmp" id="cmp" min="0" max="100" value="50" aria-label="Сравнить до и после" hidden>
         <div class="busy" id="busy"><div><div class="saw"></div><b id="busyT">Рисуем мебель…</b><div class="hint" style="color:#ccc">Обычно 20–60 секунд</div></div></div>
       </div>
-      <input type="file" id="file" accept="image/*" capture="environment" hidden>
+      <input type="file" id="cam" accept="image/*" capture="environment" hidden>
+      <input type="file" id="file" accept="image/*" hidden>
       <div class="row" id="acts" hidden>
-        <button class="btn" id="reshoot">Другое фото</button>
+        <button class="btn" id="reshoot">Камера</button>
+        <button class="btn" id="regal">Из галереи</button>
         <button class="btn" id="dl" hidden>Скачать</button>
         <button class="btn" id="share" hidden>Отправить клиенту</button>
         <button class="btn" id="again" hidden>Ещё вариант</button>
@@ -152,10 +160,12 @@ function paint(){
 paint();
 
 // фото
-const pick=()=>$('file').click();
-$('drop').onclick=pick;$('reshoot').onclick=pick;
+const cam=()=>$('cam').click(),gal=()=>$('file').click();
+$('camBtn').onclick=e=>{e.stopPropagation();cam()};$('galBtn').onclick=e=>{e.stopPropagation();gal()};
+$('reshoot').onclick=cam;$('regal').onclick=gal;
+$('cam').onchange=e=>$('file').onchange(e);
 $('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;
-  st.blob=await shrink(f,1024);st.img=URL.createObjectURL(st.blob);st.result=null;
+  st.blob=await shrink(f,1024);st.img=URL.createObjectURL(st.blob);st.result=null;e.target.value='';
   showBefore();$('file').value='';paint()};
 function shrink(file,max){return new Promise((res,rej)=>{const im=new Image();im.onload=()=>{const k=Math.min(1,max/Math.max(im.width,im.height));const c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);c.toBlob(b=>b?res(b):rej(),'image/jpeg',.9)};im.onerror=rej;im.src=URL.createObjectURL(file)})}
 function showBefore(){
