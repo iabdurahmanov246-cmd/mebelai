@@ -319,7 +319,7 @@ summary{cursor:pointer;font-size:14px;color:var(--mute)}
       <label class="f" for="tok">Токен Hugging Face (запасной)</label>
       <input type="password" id="tok" placeholder="hf_...">
     </details>
-    <p class="ver">Мебель.AI · версия 17</p>
+    <p class="ver">Мебель.AI · версия 18</p>
   </div>
   <div class="df"><button class="primary" id="saveSet">Сохранить</button></div>
 </dialog>
@@ -439,7 +439,7 @@ function prompt(withRefs,viaServer){
   // сервер переводит {{DETAILS}} на английский; Gemini понимает русский сам
   const det=x?(viaServer?'{{DETAILS}}':x):'';
   const one=[1,7,8].includes(st.type)?`exactly ONE ${t[1].replace(/^an? /,'')} (a single set only, no duplicates)`:`exactly ONE ${t[1].replace(/^an? /,'')} — a single piece of furniture, not two, no duplicates`;
-  return `Edit image 1: add ${one}, and no other new furniture anywhere. ${where} ${sizes} Style: ${STYLES[st.style][1]}. ${parts.length?'Materials — '+parts.join('; ')+'.':''} ${det?'Customer requirements (must follow): '+det+'.':''} Keep everything else in the photo unchanged: room, walls, floor, ceiling, windows, doors, curtains, existing furniture, lighting, framing and camera angle. Photorealistic custom-made furniture, correct scale and perspective, realistic shadows.`.replace(/\s+/g,' ');
+  return `Edit image 1: add ${one}, and no other new furniture anywhere. ${where} ${sizes} Style: ${STYLES[st.style][1]}. ${parts.length?'Materials — '+parts.join('; ')+'.':''} ${det?'Customer requirements (must follow): '+det+'.':''} The listed materials and colours apply ONLY to the new furniture. Do NOT change the walls: keep their exact original colour, texture and matte finish (no gloss, no mirror, no new panels on the walls). Do not modify, restyle or replace any existing furniture. Keep everything else in the photo unchanged: floor, ceiling, windows, doors, curtains, lighting, framing and camera angle. Photorealistic custom-made furniture, correct scale and perspective, realistic shadows.`.replace(/\s+/g,' ');
 }
 const dataToBlob=async u=>await (await fetch(u)).blob();
 const refBlobs=async()=>{const out=[];for(const c of chosen())if(c.ref)out.push(await dataToBlob(c.mat.img));return out};
