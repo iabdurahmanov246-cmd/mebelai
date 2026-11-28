@@ -319,7 +319,7 @@ summary{cursor:pointer;font-size:14px;color:var(--mute)}
       <label class="f" for="tok">Токен Hugging Face (запасной)</label>
       <input type="password" id="tok" placeholder="hf_...">
     </details>
-    <p class="ver">Мебель.AI · версия 16</p>
+    <p class="ver">Мебель.AI · версия 17</p>
   </div>
   <div class="df"><button class="primary" id="saveSet">Сохранить</button></div>
 </dialog>
@@ -405,6 +405,7 @@ $('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)r
   st.blob=await shrink(f,1024);st.img=URL.createObjectURL(st.blob);st.result=null;showBefore();paint()};
 function shrink(file,max,q=.9){return new Promise((res,rej)=>{const im=new Image();im.onload=()=>{const k=Math.min(1,max/Math.max(im.width,im.height));const c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);c.toBlob(b=>b?res(b):rej(),'image/jpeg',q)};im.onerror=rej;im.src=URL.createObjectURL(file)})}
 function showBefore(){
+  const pi=new Image();pi.onload=()=>{st.ar=pi.width/pi.height;$('stage').style.aspectRatio=Math.min(16/9,Math.max(3/4,st.ar)).toFixed(4)};pi.src=st.img;
   $('drop').hidden=true;$('before').src=st.img;$('before').hidden=false;
   ['after','handle','tB','tA','cmp','dl','share'].forEach(i=>$(i).hidden=true);$('acts').hidden=false;$('err').textContent='';
 }
@@ -430,12 +431,15 @@ function chosen(){ // [{slot, mat, ref}] ref = номер картинки-об�
 }
 function prompt(withRefs,viaServer){
   const t=TYPES[st.type],p=PLACES[st.place][1];
+  const WALL={0:'the back wall (the wall facing the camera)',1:'the LEFT wall (the wall on the left side of the photo)',2:'the RIGHT wall (the wall on the right side of the photo)'};
+  const where=WALL[st.place]?`Place it ONLY against ${WALL[st.place]}; do not add anything on the other walls.`:`Place it ${p}.`;
   const sizes=SIZES.filter(z=>st.sizes.has(z[1])).map(z=>z[2]+'.').join(' ');
   const parts=chosen().map(({slot,mat,ref})=>`${SLOTS[slot][1]}: ${colorWord(mat.hex)} ${catOf(mat.cat)[2]}, ${finOf(mat.fin)[2]} (colour ${mat.hex})${withRefs&&ref?`, exactly matching the material sample in image ${ref}`:''}`);
   const x=$('extra').value.trim();
   // сервер переводит {{DETAILS}} на английский; Gemini понимает русский сам
   const det=x?(viaServer?'{{DETAILS}}':x):'';
-  return `Edit image 1: install ${t[1]} ${p}. ${sizes} Style: ${STYLES[st.style][1]}. ${parts.length?'Materials — '+parts.join('; ')+'.':''} ${det?'Customer requirements (must follow): '+det+'.':''} Keep everything else in the photo unchanged: room, walls, floor, ceiling, windows, doors, curtains, lighting and camera angle. Photorealistic custom-made furniture, correct scale and perspective, realistic shadows.`.replace(/\s+/g,' ');
+  const one=[1,7,8].includes(st.type)?`exactly ONE ${t[1].replace(/^an? /,'')} (a single set only, no duplicates)`:`exactly ONE ${t[1].replace(/^an? /,'')} — a single piece of furniture, not two, no duplicates`;
+  return `Edit image 1: add ${one}, and no other new furniture anywhere. ${where} ${sizes} Style: ${STYLES[st.style][1]}. ${parts.length?'Materials — '+parts.join('; ')+'.':''} ${det?'Customer requirements (must follow): '+det+'.':''} Keep everything else in the photo unchanged: room, walls, floor, ceiling, windows, doors, curtains, existing furniture, lighting, framing and camera angle. Photorealistic custom-made furniture, correct scale and perspective, realistic shadows.`.replace(/\s+/g,' ');
 }
 const dataToBlob=async u=>await (await fetch(u)).blob();
 const refBlobs=async()=>{const out=[];for(const c of chosen())if(c.ref)out.push(await dataToBlob(c.mat.img));return out};
@@ -538,7 +542,10 @@ $('go').onclick=run;
 /* ---------- подпись (по желанию) ---------- */
 async function stamp(blob){
   const im=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=URL.createObjectURL(blob)});
-  const c=document.createElement('canvas');c.width=im.width;c.height=im.height;const g=c.getContext('2d');g.drawImage(im,0,0);
+  const c=document.createElement('canvas');const g=c.getContext('2d');
+  const ar=st.ar||im.width/im.height,ir=im.width/im.height;let sx=0,sy=0,sw=im.width,sh=im.height;
+  if(Math.abs(ir-ar)>0.01){if(ir>ar){sw=Math.round(im.height*ar);sx=Math.round((im.width-sw)/2)}else{sh=Math.round(im.width/ar);sy=Math.round((im.height-sh)/2)}}
+  c.width=sw;c.height=sh;g.drawImage(im,sx,sy,sw,sh,0,0,sw,sh);
   const name=store.get('shop',''),phone=store.get('phone','');
   const text=[name,phone].filter(s=>s&&!looksUrl(s)).join('  ·  ');
   if(store.get('sign',false)&&text){
