@@ -319,7 +319,7 @@ summary{cursor:pointer;font-size:14px;color:var(--mute)}
       <label class="f" for="tok">Токен Hugging Face (запасной)</label>
       <input type="password" id="tok" placeholder="hf_...">
     </details>
-    <p class="ver">Мебель.AI · версия 18</p>
+    <p class="ver">Мебель.AI · версия 19</p>
   </div>
   <div class="df"><button class="primary" id="saveSet">Сохранить</button></div>
 </dialog>
@@ -466,12 +466,12 @@ async function cloudflare(url){
 }
 const GMODELS=["gemini-3.1-flash-image","gemini-3.1-flash-lite-image","gemini-2.5-flash-image"];
 const b64=blob=>new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(String(fr.result).split(',')[1]);fr.onerror=rej;fr.readAsDataURL(blob)});
-const ENGINES=[["flux","FLUX · бесплатно","Бесплатно, примерно 80 картинок в день."],["nb2","Nano Banana 2","Google Gemini 3.1 Flash Image: лучше материалы и детали. Около $0.067 за картинку."],["nbpro","Nano Banana Pro","Google Gemini 3 Pro Image: максимальный фотореализм для презентаций. Около $0.134 за картинку."]];
-const NBMODEL={nb2:"gemini-3.1-flash-image",nbpro:"gemini-3-pro-image"};
-let engine=store.get('engine','flux');if(!ENGINES.some(e=>e[0]===engine))engine='flux';
+const ENGINES=[["nblite","Nano Banana Lite","Google Gemini 3.1 Flash Lite Image: самая дешёвая Nano Banana, около $0.034 за картинку, быстрая."],["nb2","Nano Banana 2","Google Gemini 3.1 Flash Image: лучше материалы и детали. Около $0.067 за картинку."],["nbpro","Nano Banana Pro","Google Gemini 3 Pro Image: максимальный фотореализм для презентаций. Около $0.134 за картинку."],["flux","FLUX · бесплатно","Бесплатно, примерно 80 картинок в день."]];
+const NBMODEL={nblite:"gemini-3.1-flash-lite-image",nb2:"gemini-3.1-flash-image",nbpro:"gemini-3-pro-image"};
+let engine=store.get('engine2','nb2');if(!ENGINES.some(e=>e[0]===engine))engine='nb2';
 function drawEngines(){$('engines').innerHTML=ENGINES.map(e=>`<button class="opt" data-e="${e[0]}" aria-pressed="${e[0]===engine}">${e[1]}</button>`).join('');
-  $('engHint').textContent=ENGINES.find(e=>e[0]===engine)[2]+(engine!=='flux'?(store.get('gkey','')?' Нужна подключённая оплата в Google AI Studio.':' Нужен ключ Gemini: «Настройки» → «Для опытных».'):'')}
-$('engines').onclick=e=>{const b=e.target.closest('button');if(!b)return;engine=b.dataset.e;store.set('engine',engine);drawEngines()};
+  $('engHint').textContent=ENGINES.find(e=>e[0]===engine)[2]+(engine!=='flux'?(store.get('gkey','')?' Если оплата в Google не подключена, картинка будет сделана бесплатно через FLUX.':' Ключ Gemini не указан («Настройки» → «Для опытных») — пока картинки делаются бесплатно через FLUX.'):'')}
+$('engines').onclick=e=>{const b=e.target.closest('button');if(!b)return;engine=b.dataset.e;store.set('engine2',engine);drawEngines()};
 drawEngines();
 async function aspect(){
   const im=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=URL.createObjectURL(st.blob)});
@@ -497,22 +497,30 @@ async function gemini(key,models=GMODELS,cfg={}){
   throw new Error(errs.join('\n'));
 }
 async function done(blob){st.result=await stamp(blob);showAfter(st.result);saveHist(st.result);
-  if(st.und&&$('extra').value.trim())$('err').innerHTML='<span class="hint" style="color:var(--mute)">Комментарий передан ИИ как: «'+esc(st.und)+'»</span>';st.und=''}
+  let note=[];if(st.nbNote)note.push(esc(st.nbNote));
+  if(st.und&&$('extra').value.trim())note.push('Комментарий передан ИИ как: «'+esc(st.und)+'»');
+  if(note.length)$('err').innerHTML='<span class="hint" style="color:var(--mute)">'+note.join('<br>')+'</span>';st.und='';st.nbNote=''}
 async function run(){
   if(!st.blob)return;
-  $('err').textContent='';st.und='';$('busy').classList.add('on');$('go').disabled=true;window.scrollTo({top:0,behavior:'smooth'});
+  $('err').textContent='';st.und='';st.nbNote='';$('busy').classList.add('on');$('go').disabled=true;window.scrollTo({top:0,behavior:'smooth'});
   const tok=store.get('tok','');let lastErr='';
   try{
+    let nbNote='';
     if(engine!=='flux'){
-      const key=store.get('gkey','');if(!key)throw new Error('NB_NOKEY');
-      $('busyT').textContent='Визуализация (Nano Banana)…';
-      try{await done(await gemini(key,[NBMODEL[engine]],{imageConfig:{aspectRatio:await aspect(),imageSize:'1K'}}));return}
-      catch(e){throw new Error('Nano Banana:\n'+String(e&&e.message||e))}
+      const key=store.get('gkey','');
+      if(key){
+        $('busyT').textContent='Визуализация (Nano Banana)…';
+        try{await done(await gemini(key,[NBMODEL[engine]],{imageConfig:{aspectRatio:await aspect(),imageSize:'1K'}}));return}
+        catch(e){const m=String(e&&e.message||e);
+          nbNote=/quota|RESOURCE_EXHAUSTED|billing|limit: 0/i.test(m)?'Nano Banana недоступна: в Google AI Studio не подключена оплата. Картинка сделана бесплатно через FLUX.':'Nano Banana не ответила, картинка сделана бесплатно через FLUX.';
+          lastErr='Nano Banana:\n'+m+'\n'}
+      }else nbNote='Ключ Gemini не указан — картинка сделана бесплатно через FLUX.';
     }
+    st.nbNote=nbNote;
     const CF_DEFAULT='https://rgsksscvtmpnuoggquye.supabase.co/functions/v1/mebelai-proxy';
     let cfurl=store.get('cfurl','');if(!cfurl||/workers\.dev/i.test(cfurl))cfurl=CF_DEFAULT;
     try{$('busyT').textContent='Визуализация…';await done(await cloudflare(cfurl));return}
-    catch(e){lastErr='Сервер: '+String(e&&e.message||e)}
+    catch(e){lastErr+='Сервер: '+String(e&&e.message||e)}
     const gkey=store.get('gkey','');
     if(gkey){try{$('busyT').textContent='Визуализация (Gemini)…';await done(await gemini(gkey));return}
       catch(e){lastErr+='\nGemini:\n'+String(e&&e.message||e)}}
