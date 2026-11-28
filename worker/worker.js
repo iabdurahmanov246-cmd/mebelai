@@ -48,7 +48,8 @@ export default {
         multipart: { body: fr.body, contentType: fr.headers.get("content-type") }
       });
       if (!out || !out.image) return json({ error: "Модель не вернула картинку" }, 502, h);
-      return json({ image: out.image, model: MODELS[quality] }, 200, h);
+      // отдаём base64 как обычный текст — меньше нагрузки на процессор (лимит бесплатного плана 10 мс)
+      return new Response(out.image, { status: 200, headers: { ...h, "Content-Type": "text/plain" } });
     } catch (e) {
       return json({ error: String((e && e.message) || e) }, 500, h);
     }
