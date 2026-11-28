@@ -69,7 +69,7 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
 </style>
 </head>
 <body>
-<header><b>Мебель<span>.</span>AI <small style="font-weight:400;font-size:12px;opacity:.6">v8</small></b><button class="ghost" id="setBtn">Настройки</button></header>
+<header><b>Мебель<span>.</span>AI <small style="font-weight:400;font-size:12px;opacity:.6">v9</small></b><button class="ghost" id="setBtn">Настройки</button></header>
 <main>
   <section>
     <h1>Покажите клиенту мебель в его комнате</h1>
@@ -120,8 +120,8 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
     <label class="h" for="extra">Подробности</label>
     <textarea id="extra" placeholder="Например: 3 двери, одна зеркальная, высота до потолка, ручки чёрные"></textarea>
     <p class="hint">Можно писать по-русски или по-узбекски. Чем конкретнее, тем точнее результат.</p>
-    <button class="go" id="gem" disabled>Бесплатно в Nano Banana (Gemini)</button>
-    <p class="hint">Откроется приложение Gemini с фото и готовым заданием — останется нажать «Отправить». Сохраните картинку и загрузите её кнопкой «Результат из галереи».</p>
+    <button class="go" id="gem" disabled>Бесплатно: Qwen или Gemini</button>
+    <p class="hint">Выберите в списке приложение Qwen (Qwen-Image-Edit) или Gemini (Nano Banana): туда уйдут фото и готовое задание — останется нажать «Отправить». В Qwen включите режим «Image Edit», если он есть. Сохраните картинку и загрузите её кнопкой «Результат из галереи».</p>
     <button class="btn" id="resBtn" style="width:100%;margin-top:10px" disabled>Результат из галереи</button>
     <input type="file" id="resFile" accept="image/*" hidden>
     <button class="go" id="go" disabled style="background:var(--ink);color:var(--bg)">Сгенерировать в приложении (по ключу)</button>
@@ -204,10 +204,10 @@ $('gem').onclick=async()=>{
   try{await navigator.clipboard.writeText(text)}catch{}
   try{
     const f=new File([st.blob],'komnata.jpg',{type:'image/jpeg'});
-    if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],text});$('err').innerHTML='<span style="color:var(--acc)">В списке выберите Gemini. Если текст не подставился — вставьте его (он уже скопирован).</span>';return}
+    if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],text});$('err').innerHTML='<span style="color:var(--acc)">Выберите Qwen или Gemini. Если текст не подставился — вставьте его (он уже скопирован).</span>';return}
   }catch(e){if(e.name==='AbortError')return}
-  window.open('https://gemini.google.com/app','_blank');
-  $('err').innerHTML='<span style="color:var(--acc)">Задание скопировано. В Gemini прикрепите фото комнаты и вставьте текст.</span>';
+  window.open('https://chat.qwen.ai/','_blank');
+  $('err').innerHTML='<span style="color:var(--acc)">Задание скопировано. Открылся Qwen Chat: выберите Image Edit, прикрепите фото комнаты и вставьте текст. Можно и в gemini.google.com.</span>';
 };
 $('resBtn').onclick=()=>$('resFile').click();
 $('resFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;e.target.value='';
