@@ -188,15 +188,21 @@ async function run(){
   try{
     for(const s of SPACES){
       for(const rewrite of [true,false]){
+        let step='';
         try{
           $('busyT').textContent='Рисуем мебель…';
+          step='загрузка библиотеки';
           const {Client,handle_file}=await gradio();
+          step='подключение к '+s.id;
           const client=await Client.connect(s.id,tok?{hf_token:tok}:{});
+          step='генерация';
           const r=await client.predict("/infer",{image:handle_file(st.blob),prompt:prompt(),seed:0,randomize_seed:true,true_guidance_scale:s.cfg,num_inference_steps:s.steps,rewrite_prompt:rewrite});
           const out=r.data[0];const url=typeof out==='string'?out:(out.url||out.path);
-          const blob=await (await fetch(url)).blob();
-          st.result=await stamp(blob);showAfter(st.result);saveHist(st.result);return;
-        }catch(e){lastErr=String(e&&e.message||e);if(/quota|limit/i.test(lastErr))throw e;}
+          step='скачивание результата';
+          try{const blob=await (await fetch(url)).blob();st.result=await stamp(blob)}
+          catch{st.result=url}
+          showAfter(st.result);saveHist(st.result);return;
+        }catch(e){const m=String(e&&e.message||e);lastErr=(lastErr?lastErr+'\n':'')+s.id.split('/')[1]+' → '+step+': '+m;if(/quota|limit/i.test(m))throw e;}
       }
     }
     throw new Error(lastErr||'unknown');
@@ -204,7 +210,7 @@ async function run(){
     const m=String(e&&e.message||e);
     $('err').textContent=/quota|limit/i.test(m)
       ?'Дневной бесплатный лимит исчерпан.\nДобавьте токен Hugging Face в «Настройках» или попробуйте завтра.'
-      :'Не получилось сгенерировать. Сервис может быть перегружен, попробуйте через минуту.\n('+m.slice(0,140)+')';
+      :'Не получилось сгенерировать. Сервис может быть перегружен, попробуйте через минуту.\n('+m.slice(0,600)+')';
   }finally{$('busy').classList.remove('on');paint()}
 }
 $('go').onclick=run;$('again').onclick=run;
