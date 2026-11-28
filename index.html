@@ -69,7 +69,7 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
 </style>
 </head>
 <body>
-<header><b>Мебель<span>.</span>AI <small style="font-weight:400;font-size:12px;opacity:.6">v6</small></b><button class="ghost" id="setBtn">Настройки</button></header>
+<header><b>Мебель<span>.</span>AI <small style="font-weight:400;font-size:12px;opacity:.6">v7</small></b><button class="ghost" id="setBtn">Настройки</button></header>
 <main>
   <section>
     <h1>Покажите клиенту мебель в его комнате</h1>
@@ -130,7 +130,7 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
   <label class="h" for="shop">Название цеха (ставится на картинку)</label>
   <input type="text" id="shop" placeholder="Например: Mebel Usta, +998 90 000 00 00">
   <label class="h" for="gkey">Ключ Google Gemini (рекомендуется)</label>
-  <input type="password" id="gkey" placeholder="AIza...">
+  <input type="password" id="gkey" placeholder="AQ.... или AIza...">
   <p class="hint">Получить: aistudio.google.com → Get API key → Create API key. Ключ хранится только на этом телефоне, никому его не пересылайте.</p>
   <label class="h" for="tok">Токен Hugging Face (запасной вариант)</label>
   <input type="password" id="tok" placeholder="hf_...">
@@ -251,6 +251,7 @@ async function run(){
     let hint='';
     if(!store.get('gkey',''))hint='Совет: добавьте ключ Google Gemini в «Настройках» — это основной и самый надёжный способ.';
     else if(/location|region|country|not supported/i.test(m))hint='Gemini недоступен из вашей страны без VPN.';
+    else if(/ACCESS_TOKEN_TYPE_UNSUPPORTED|UNAUTHENTICATED/i.test(m))hint='Google не принял ключ. Проверьте, что он скопирован целиком (через кнопку копирования), или создайте новый ключ в AI Studio.';
     else if(/API key not valid|API_KEY_INVALID/i.test(m))hint='Ключ Gemini неверный: скопируйте его заново из aistudio.google.com.';
     else if(/quota|RESOURCE_EXHAUSTED|billing|limit: 0/i.test(m))hint='У ключа Gemini закончился или отсутствует бесплатный лимит на картинки. Подключите оплату в Google AI Studio (несколько центов за картинку) или попробуйте завтра.';
     $('err').textContent='Не получилось сгенерировать.'+(hint?'\n'+hint:'')+'\n\nПодробности:\n'+m.slice(0,900);
