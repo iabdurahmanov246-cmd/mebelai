@@ -69,7 +69,7 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
 </style>
 </head>
 <body>
-<header><b>Мебель<span>.</span>AI <small style="font-weight:400;font-size:12px;opacity:.6">v9</small></b><button class="ghost" id="setBtn">Настройки</button></header>
+<header><b>Мебель<span>.</span>AI <small style="font-weight:400;font-size:12px;opacity:.6">v10</small></b><button class="ghost" id="setBtn">Настройки</button></header>
 <main>
   <section>
     <h1>Покажите клиенту мебель в его комнате</h1>
@@ -124,8 +124,8 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
     <p class="hint">Выберите в списке приложение Qwen (Qwen-Image-Edit) или Gemini (Nano Banana): туда уйдут фото и готовое задание — останется нажать «Отправить». В Qwen включите режим «Image Edit», если он есть. Сохраните картинку и загрузите её кнопкой «Результат из галереи».</p>
     <button class="btn" id="resBtn" style="width:100%;margin-top:10px" disabled>Результат из галереи</button>
     <input type="file" id="resFile" accept="image/*" hidden>
-    <button class="go" id="go" disabled style="background:var(--ink);color:var(--bg)">Сгенерировать в приложении (по ключу)</button>
-    <p class="hint">Работает с ключом Gemini и подключённой оплатой (около 4 центов за картинку). Размеры на картинке примерные, это визуализация, не чертёж.</p>
+    <button class="go" id="go" disabled style="background:var(--ink);color:var(--bg)">Сгенерировать в приложении</button>
+    <p class="hint">Работает через бесплатный воркер Cloudflare (FLUX) или ключ Gemini — укажите в «Настройках». Размеры на картинке примерные, это визуализация, не чертёж.</p>
   </section>
 </main>
 
@@ -133,7 +133,10 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
   <h3 style="margin-top:0">Настройки</h3>
   <label class="h" for="shop">Название цеха (ставится на картинку)</label>
   <input type="text" id="shop" placeholder="Например: Mebel Usta, +998 90 000 00 00">
-  <label class="h" for="gkey">Ключ Google Gemini (рекомендуется)</label>
+  <label class="h" for="cfurl">Адрес воркера Cloudflare (бесплатно ~80 картинок в день)</label>
+  <input type="text" id="cfurl" placeholder="https://mebelai.....workers.dev" inputmode="url">
+  <label style="display:flex;gap:8px;align-items:center;margin-top:8px;font-size:15px"><input type="checkbox" id="cfbest" style="width:22px;height:22px"> Лучшее качество (меньше картинок в день)</label>
+  <label class="h" for="gkey">Ключ Google Gemini (платно)</label>
   <input type="password" id="gkey" placeholder="AQ.... или AIza...">
   <p class="hint">Получить: aistudio.google.com → Get API key → Create API key. Ключ хранится только на этом телефоне, никому его не пересылайте.</p>
   <label class="h" for="tok">Токен Hugging Face (запасной вариант)</label>
@@ -217,6 +220,18 @@ const SPACES=[
   {id:"multimodalart/Qwen-Image-Edit-Fast",steps:8,cfg:1},
   {id:"Qwen/Qwen-Image-Edit",steps:30,cfg:4}
 ];
+async function cloudflare(url){
+  // FLUX.2 klein: входное фото меньше 512 px, на выходе до 1024 px с тем же соотношением сторон
+  const small=await shrink(st.blob,508);
+  const im=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=URL.createObjectURL(st.blob)});
+  const k=1024/Math.max(im.width,im.height);const r16=v=>Math.max(256,Math.round(v*k/16)*16);
+  const fd=new FormData();fd.append('prompt',prompt());fd.append('image',small,'room.jpg');
+  fd.append('width',r16(im.width));fd.append('height',r16(im.height));fd.append('quality',store.get('cfbest',false)?'best':'fast');
+  const r=await fetch(url,{method:'POST',body:fd});const j=await r.json().catch(()=>({}));
+  if(!r.ok||!j.image)throw new Error((j.error||('HTTP '+r.status)));
+  const bin=atob(j.image);const u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
+  return new Blob([u],{type:'image/jpeg'});
+}
 const GMODELS=["gemini-3.1-flash-image","gemini-3.1-flash-lite-image","gemini-2.5-flash-image"];
 const b64=blob=>new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(String(fr.result).split(',')[1]);fr.onerror=rej;fr.readAsDataURL(blob)});
 async function gemini(key){
@@ -242,10 +257,15 @@ async function run(){
   $('err').textContent='';$('busy').classList.add('on');$('go').disabled=true;
   const tok=store.get('tok','');let lastErr='';
   try{
+    const cfurl=store.get('cfurl','');
+    if(cfurl){
+      try{$('busyT').textContent='Рисуем мебель (FLUX)…';const blob=await cloudflare(cfurl);st.result=await stamp(blob);showAfter(st.result);saveHist(st.result);return}
+      catch(e){lastErr='Cloudflare: '+String(e&&e.message||e)}
+    }
     const gkey=store.get('gkey','');
     if(gkey){
       try{$('busyT').textContent='Рисуем мебель (Gemini)…';const blob=await gemini(gkey);st.result=await stamp(blob);showAfter(st.result);saveHist(st.result);return}
-      catch(e){lastErr='Gemini:\n'+String(e&&e.message||e)}
+      catch(e){lastErr=(lastErr?lastErr+'\n':'')+'Gemini:\n'+String(e&&e.message||e)}
     }
     for(const s of SPACES){
       for(const rewrite of [true,false]){
@@ -272,7 +292,9 @@ async function run(){
   }catch(e){
     const m=String(e&&e.message||e);
     let hint='';
-    if(!store.get('gkey',''))hint='Совет: добавьте ключ Google Gemini в «Настройках» — это основной и самый надёжный способ.';
+    if(/neurons|daily free allocation|4006/i.test(m))hint='Бесплатный дневной лимит Cloudflare исчерпан. Снимите галочку «Лучшее качество» или попробуйте завтра.';
+    else if(/привязки Workers AI/i.test(m))hint='В воркере не подключён Workers AI: Settings → Bindings → Workers AI, имя AI.';
+    else if(!store.get('cfurl','')&&!store.get('gkey',''))hint='Совет: подключите бесплатный воркер Cloudflare в «Настройках».';
     else if(/location|region|country|not supported/i.test(m))hint='Gemini недоступен из вашей страны без VPN.';
     else if(/ACCESS_TOKEN_TYPE_UNSUPPORTED|UNAUTHENTICATED/i.test(m))hint='Google не принял ключ. Проверьте, что он скопирован целиком (через кнопку копирования), или создайте новый ключ в AI Studio.';
     else if(/API key not valid|API_KEY_INVALID/i.test(m))hint='Ключ Gemini неверный: скопируйте его заново из aistudio.google.com.';
@@ -316,8 +338,8 @@ $('hist').onclick=e=>{const b=e.target.closest('button');if(!b)return;const s=st
 drawHist();
 
 // настройки
-$('setBtn').onclick=()=>{$('shop').value=store.get('shop','');$('tok').value=store.get('tok','');$('gkey').value=store.get('gkey','');$('dlg').showModal()};
-$('saveSet').onclick=()=>{store.set('shop',$('shop').value.trim());store.set('tok',$('tok').value.trim());store.set('gkey',$('gkey').value.trim());$('dlg').close()};
+$('setBtn').onclick=()=>{$('shop').value=store.get('shop','');$('tok').value=store.get('tok','');$('gkey').value=store.get('gkey','');$('cfurl').value=store.get('cfurl','');$('cfbest').checked=!!store.get('cfbest',false);$('dlg').showModal()};
+$('saveSet').onclick=()=>{store.set('shop',$('shop').value.trim());store.set('tok',$('tok').value.trim());store.set('gkey',$('gkey').value.trim());store.set('cfurl',$('cfurl').value.trim().replace(/\/+$/,''));store.set('cfbest',$('cfbest').checked);$('dlg').close()};
 }
 </script>
 <script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{})</script>
