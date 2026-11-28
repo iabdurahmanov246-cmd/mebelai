@@ -76,7 +76,8 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .seg::-webkit-scrollbar{display:none}
 .opt{flex:none;min-height:40px;padding:0 14px;border-radius:var(--r);border:1px solid var(--line);background:var(--surf);font-size:14px;white-space:nowrap}
 .opt[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-.place{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px}
+.lbl{font-size:13px;color:var(--mute);margin:14px 0 6px}
+.place{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
 .place .opt{white-space:normal;line-height:1.2;padding:6px 8px;text-align:center}
 
 /* материалы в форме */
@@ -209,7 +210,12 @@ summary{cursor:pointer;font-size:14px;color:var(--mute)}
   <div class="sec">
     <h2 class="sec-h"><b>02</b> Изделие</h2>
     <div class="seg" id="types"></div>
+    <div class="lbl">Где ставим</div>
     <div class="place" id="places"></div>
+    <div class="lbl">Стиль фасадов</div>
+    <div class="seg" id="styles"></div>
+    <div class="lbl">Размер</div>
+    <div class="seg" id="sizes"></div>
   </div>
 
   <div class="sec">
@@ -307,7 +313,7 @@ summary{cursor:pointer;font-size:14px;color:var(--mute)}
       <label class="f" for="tok">Токен Hugging Face (запасной)</label>
       <input type="password" id="tok" placeholder="hf_...">
     </details>
-    <p class="ver">Мебель.AI · версия 14</p>
+    <p class="ver">Мебель.AI · версия 15</p>
   </div>
   <div class="df"><button class="primary" id="saveSet">Сохранить</button></div>
 </dialog>
@@ -341,6 +347,9 @@ const TYPES=[
   ["Детская","a children's furniture set: bed, desk and wardrobe",["carcass","fronts"]],
   ["Диван","a sofa",["uph"]]
 ];
+const STYLES=[["Современный","modern minimalist design with flat slab fronts (no frames, no panels)"],["Классика","classic design with framed shaker-style fronts"],["Неоклассика","neoclassical design with thin-frame fronts and slim moldings"],["Лофт","loft industrial design with flat fronts and black metal details"]];
+const SIZES=[["Во всю стену","full","It spans the entire length of the wall, from one corner to the other, with no gaps at the sides"],["До потолка","ceil","Tall units go all the way up to the ceiling with no gap above"]];
+const FULL_DEF={0:['full','ceil'],1:['full'],2:['full','ceil'],5:['full']};
 const PLACES=[["Дальняя стена","against the back wall"],["Левая стена","against the left wall"],["Правая стена","against the right wall"],["Угол","in the corner"],["Центр","in the center of the room"],["Где лучше","where it fits best"]];
 
 const DEFAULT_MATS=[
@@ -353,16 +362,20 @@ let MATS=store.get('mats',null);if(!Array.isArray(MATS)){MATS=DEFAULT_MATS;store
 const saveMats=()=>{if(!store.set('mats',MATS))alert('Память телефона для приложения заполнена. Удалите часть работ или материалов.')};
 
 /* ---------- состояние ---------- */
-const st={type:0,place:5,sel:{},blob:null,img:null,result:null};
+const st={type:0,place:5,style:0,sizes:new Set(['full','ceil']),sel:{},blob:null,img:null,result:null};
 const swStyle=m=>m.img?`background-image:url(${m.img})`:`background:${m.hex}`;
 const matLine=m=>[catOf(m.cat)[1],finOf(m.fin)[1].toLowerCase(),m.code].filter(Boolean).join(' · ');
 const fitsSlot=(m,slot)=>slot==='uph'?['fabric','leather'].includes(m.cat):!['fabric','leather'].includes(m.cat);
 
 function drawPick(){
   $('types').innerHTML=TYPES.map((t,i)=>`<button class="opt" data-i="${i}" aria-pressed="${i===st.type}">${t[0]}</button>`).join('');
+  $('styles').innerHTML=STYLES.map((p,i)=>`<button class="opt" data-i="${i}" aria-pressed="${i===st.style}">${p[0]}</button>`).join('');
+  $('sizes').innerHTML=SIZES.map(p=>`<button class="opt" data-k="${p[1]}" aria-pressed="${st.sizes.has(p[1])}">${p[0]}</button>`).join('');
   $('places').innerHTML=PLACES.map((p,i)=>`<button class="opt" data-i="${i}" aria-pressed="${i===st.place}">${p[0]}</button>`).join('');
 }
-$('types').onclick=e=>{const b=e.target.closest('button');if(!b)return;st.type=+b.dataset.i;drawPick();drawSlots()};
+$('types').onclick=e=>{const b=e.target.closest('button');if(!b)return;st.type=+b.dataset.i;st.sizes=new Set(FULL_DEF[st.type]||[]);drawPick();drawSlots()};
+$('styles').onclick=e=>{const b=e.target.closest('button');if(!b)return;st.style=+b.dataset.i;drawPick()};
+$('sizes').onclick=e=>{const b=e.target.closest('button');if(!b)return;const k=b.dataset.k;st.sizes.has(k)?st.sizes.delete(k):st.sizes.add(k);drawPick()};
 $('places').onclick=e=>{const b=e.target.closest('button');if(!b)return;st.place=+b.dataset.i;drawPick()};
 
 function drawSlots(){
@@ -409,11 +422,14 @@ function colorWord(hex){
 function chosen(){ // [{slot, mat, ref}] ref = номер картинки-образца
   let ref=1;return TYPES[st.type][2].map(s=>{const m=MATS.find(x=>x.id===st.sel[s]);if(!m)return null;return{slot:s,mat:m,ref:m.img&&ref<=3?ref++ +1:0}}).filter(Boolean);
 }
-function prompt(withRefs){
+function prompt(withRefs,viaServer){
   const t=TYPES[st.type],p=PLACES[st.place][1];
-  const parts=chosen().map(({slot,mat,ref})=>`${SLOTS[slot][1]}: ${colorWord(mat.hex)} ${catOf(mat.cat)[2]}, ${finOf(mat.fin)[2]} (colour ${mat.hex}${mat.name?', "'+mat.name+'"':''})${withRefs&&ref?`, exactly matching the material sample in image ${ref}`:''}`);
+  const sizes=SIZES.filter(z=>st.sizes.has(z[1])).map(z=>z[2]+'.').join(' ');
+  const parts=chosen().map(({slot,mat,ref})=>`${SLOTS[slot][1]}: ${colorWord(mat.hex)} ${catOf(mat.cat)[2]}, ${finOf(mat.fin)[2]} (colour ${mat.hex})${withRefs&&ref?`, exactly matching the material sample in image ${ref}`:''}`);
   const x=$('extra').value.trim();
-  return `Add ${t[1]} ${p} in the room shown in image 1. ${parts.length?'Materials — '+parts.join('; ')+'.':''} ${x?'Details: '+x+'.':''} Keep the room, walls, floor, ceiling, windows, doors, lighting and camera angle exactly unchanged. Photorealistic custom-made furniture, correct scale and perspective, realistic shadows and reflections.`.replace(/\s+/g,' ');
+  // сервер переводит {{DETAILS}} на английский; Gemini понимает русский сам
+  const det=x?(viaServer?'{{DETAILS}}':x):'';
+  return `Edit image 1: install ${t[1]} ${p}. ${sizes} Style: ${STYLES[st.style][1]}. ${parts.length?'Materials — '+parts.join('; ')+'.':''} ${det?'Customer requirements (must follow): '+det+'.':''} Keep everything else in the photo unchanged: room, walls, floor, ceiling, windows, doors, curtains, lighting and camera angle. Photorealistic custom-made furniture, correct scale and perspective, realistic shadows.`.replace(/\s+/g,' ');
 }
 const dataToBlob=async u=>await (await fetch(u)).blob();
 const refBlobs=async()=>{const out=[];for(const c of chosen())if(c.ref)out.push(await dataToBlob(c.mat.img));return out};
@@ -424,13 +440,14 @@ async function cloudflare(url){
   const small=await shrink(st.blob,508);
   const im=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=URL.createObjectURL(st.blob)});
   const k=1024/Math.max(im.width,im.height);const r16=v=>Math.max(256,Math.round(v*k/16)*16);
-  const fd=new FormData();fd.append('prompt',prompt(true));fd.append('image',small,'room.jpg');
+  const fd=new FormData();fd.append('prompt',prompt(true,true));fd.append('details',$('extra').value.trim());fd.append('image',small,'room.jpg');
   (await refBlobs()).forEach((b,i)=>fd.append('ref_'+i,b,'sample'+i+'.jpg'));
   fd.append('width',r16(im.width));fd.append('height',r16(im.height));fd.append('quality',store.get('cfbest',false)?'best':'fast');
   let r;
   try{r=await fetch(url,{method:'POST',body:fd})}
   catch(e){let alive=false;try{const g=await fetch(url);alive=g.ok}catch{}
     throw new Error(alive?'Сервер не ответил при генерации. Попробуйте ещё раз.':'Сервер недоступен из вашей сети.')}
+  const und=r.headers.get('x-details-en');st.und=und?decodeURIComponent(und):'';
   const txt=await r.text();let b64='';
   if(r.headers.get('content-type')?.includes('json')){let j={};try{j=JSON.parse(txt)}catch{}if(!r.ok||!j.image)throw new Error(j.error||('HTTP '+r.status));b64=j.image}
   else{if(!r.ok)throw new Error('HTTP '+r.status+' '+txt.slice(0,200));b64=txt.trim()}
@@ -457,10 +474,11 @@ async function gemini(key){
   }
   throw new Error(errs.join('\n'));
 }
-async function done(blob){st.result=await stamp(blob);showAfter(st.result);saveHist(st.result)}
+async function done(blob){st.result=await stamp(blob);showAfter(st.result);saveHist(st.result);
+  if(st.und&&$('extra').value.trim())$('err').innerHTML='<span class="hint" style="color:var(--mute)">Комментарий передан ИИ как: «'+esc(st.und)+'»</span>';st.und=''}
 async function run(){
   if(!st.blob)return;
-  $('err').textContent='';$('busy').classList.add('on');$('go').disabled=true;window.scrollTo({top:0,behavior:'smooth'});
+  $('err').textContent='';st.und='';$('busy').classList.add('on');$('go').disabled=true;window.scrollTo({top:0,behavior:'smooth'});
   const tok=store.get('tok','');let lastErr='';
   try{
     const CF_DEFAULT='https://rgsksscvtmpnuoggquye.supabase.co/functions/v1/mebelai-proxy';
