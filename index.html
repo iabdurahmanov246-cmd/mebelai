@@ -69,7 +69,7 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
 </style>
 </head>
 <body>
-<header><b>Мебель<span>.</span>AI <small style="font-weight:400;font-size:12px;opacity:.6">v5</small></b><button class="ghost" id="setBtn">Настройки</button></header>
+<header><b>Мебель<span>.</span>AI <small style="font-weight:400;font-size:12px;opacity:.6">v6</small></b><button class="ghost" id="setBtn">Настройки</button></header>
 <main>
   <section>
     <h1>Покажите клиенту мебель в его комнате</h1>
@@ -129,7 +129,10 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
   <h3 style="margin-top:0">Настройки</h3>
   <label class="h" for="shop">Название цеха (ставится на картинку)</label>
   <input type="text" id="shop" placeholder="Например: Mebel Usta, +998 90 000 00 00">
-  <label class="h" for="tok">Токен Hugging Face (необязательно)</label>
+  <label class="h" for="gkey">Ключ Google Gemini (рекомендуется)</label>
+  <input type="password" id="gkey" placeholder="AIza...">
+  <p class="hint">Получить: aistudio.google.com → Get API key → Create API key. Ключ хранится только на этом телефоне, никому его не пересылайте.</p>
+  <label class="h" for="tok">Токен Hugging Face (запасной вариант)</label>
   <input type="password" id="tok" placeholder="hf_...">
   <p class="hint">Без токена около 2 генераций в день. С бесплатным аккаунтом на huggingface.co (Settings → Access Tokens → Read) лимит больше.</p>
   <div class="row"><button class="go" id="saveSet" style="margin-top:4px">Сохранить</button></div>
@@ -191,11 +194,36 @@ const SPACES=[
   {id:"multimodalart/Qwen-Image-Edit-Fast",steps:8,cfg:1},
   {id:"Qwen/Qwen-Image-Edit",steps:30,cfg:4}
 ];
+const GMODELS=["gemini-3.1-flash-image","gemini-3.1-flash-lite-image","gemini-2.5-flash-image"];
+const b64=blob=>new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(String(fr.result).split(',')[1]);fr.onerror=rej;fr.readAsDataURL(blob)});
+async function gemini(key){
+  const data=await b64(st.blob);let errs=[];
+  for(const m of GMODELS){
+    try{
+      const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},
+        body:JSON.stringify({contents:[{parts:[{text:prompt()},{inline_data:{mime_type:'image/jpeg',data}}]}],generationConfig:{responseModalities:['TEXT','IMAGE']}})});
+      const j=await r.json().catch(()=>({}));
+      if(!r.ok){const msg=(j.error&&j.error.message)||('HTTP '+r.status);errs.push(m+': '+msg);if(r.status===400&&/API key/i.test(msg))break;continue}
+      const parts=(j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts)||[];
+      const img=parts.find(p=>p.inlineData||p.inline_data);
+      if(!img){errs.push(m+': модель не вернула картинку');continue}
+      const d=img.inlineData||img.inline_data;
+      const bin=atob(d.data);const u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
+      return new Blob([u],{type:d.mimeType||d.mime_type||'image/png'});
+    }catch(e){errs.push(m+': '+(e&&e.message||e))}
+  }
+  throw new Error(errs.join('\n'));
+}
 async function run(){
   if(!st.blob)return;
   $('err').textContent='';$('busy').classList.add('on');$('go').disabled=true;
   const tok=store.get('tok','');let lastErr='';
   try{
+    const gkey=store.get('gkey','');
+    if(gkey){
+      try{$('busyT').textContent='Рисуем мебель (Gemini)…';const blob=await gemini(gkey);st.result=await stamp(blob);showAfter(st.result);saveHist(st.result);return}
+      catch(e){lastErr='Gemini:\n'+String(e&&e.message||e)}
+    }
     for(const s of SPACES){
       for(const rewrite of [true,false]){
         let step='';
@@ -220,9 +248,12 @@ async function run(){
     throw new Error(lastErr||'unknown');
   }catch(e){
     const m=String(e&&e.message||e);
-    $('err').textContent=/quota|limit/i.test(m)
-      ?'Дневной бесплатный лимит исчерпан.\nДобавьте токен Hugging Face в «Настройках» или попробуйте завтра.'
-      :'Не получилось сгенерировать. Сервис может быть перегружен, попробуйте через минуту.\n('+m.slice(0,600)+')';
+    let hint='';
+    if(!store.get('gkey',''))hint='Совет: добавьте ключ Google Gemini в «Настройках» — это основной и самый надёжный способ.';
+    else if(/location|region|country|not supported/i.test(m))hint='Gemini недоступен из вашей страны без VPN.';
+    else if(/API key not valid|API_KEY_INVALID/i.test(m))hint='Ключ Gemini неверный: скопируйте его заново из aistudio.google.com.';
+    else if(/quota|RESOURCE_EXHAUSTED|billing|limit: 0/i.test(m))hint='У ключа Gemini закончился или отсутствует бесплатный лимит на картинки. Подключите оплату в Google AI Studio (несколько центов за картинку) или попробуйте завтра.';
+    $('err').textContent='Не получилось сгенерировать.'+(hint?'\n'+hint:'')+'\n\nПодробности:\n'+m.slice(0,900);
   }finally{$('busy').classList.remove('on');paint()}
 }
 $('go').onclick=run;$('again').onclick=run;
@@ -261,8 +292,8 @@ $('hist').onclick=e=>{const b=e.target.closest('button');if(!b)return;const s=st
 drawHist();
 
 // настройки
-$('setBtn').onclick=()=>{$('shop').value=store.get('shop','');$('tok').value=store.get('tok','');$('dlg').showModal()};
-$('saveSet').onclick=()=>{store.set('shop',$('shop').value.trim());store.set('tok',$('tok').value.trim());$('dlg').close()};
+$('setBtn').onclick=()=>{$('shop').value=store.get('shop','');$('tok').value=store.get('tok','');$('gkey').value=store.get('gkey','');$('dlg').showModal()};
+$('saveSet').onclick=()=>{store.set('shop',$('shop').value.trim());store.set('tok',$('tok').value.trim());store.set('gkey',$('gkey').value.trim());$('dlg').close()};
 }
 </script>
 <script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{})</script>
