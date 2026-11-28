@@ -39,6 +39,11 @@ export default {
       const form = new FormData();
       form.append("prompt", prompt);
       form.append("input_image_0", image);
+      // образцы материалов цеха (до 3 шт.) — дополнительные референсы для FLUX.2
+      for (let i = 0; i < 3; i++) {
+        const ref = inForm.get("ref_" + i);
+        if (ref && typeof ref !== "string" && ref.size < 300000) form.append("input_image_" + (i + 1), ref);
+      }
       for (const k of ["width", "height"]) {
         const v = parseInt(inForm.get(k), 10);
         if (v >= 256 && v <= 1536) form.append(k, String(v));
