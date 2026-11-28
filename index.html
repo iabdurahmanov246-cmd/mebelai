@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Мебель в комнате</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1d2025">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;700;800&display=swap" rel="stylesheet">
 <style>
@@ -243,5 +247,6 @@ $('setBtn').onclick=()=>{$('shop').value=store.get('shop','');$('tok').value=sto
 $('saveSet').onclick=()=>{store.set('shop',$('shop').value.trim());store.set('tok',$('tok').value.trim());$('dlg').close()};
 }
 </script>
+<script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{})</script>
 </body>
 </html>
