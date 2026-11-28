@@ -228,6 +228,12 @@ summary{cursor:pointer;font-size:14px;color:var(--mute)}
     <textarea id="extra" placeholder="Например: 3 двери, одна с зеркалом, до потолка, ручки чёрные"></textarea>
     <p class="hint">Можно по-русски или по-узбекски. Размеры на картинке примерные.</p>
   </div>
+
+  <div class="sec">
+    <h2 class="sec-h"><b>05</b> Движок</h2>
+    <div class="seg" id="engines"></div>
+    <p class="hint" id="engHint"></p>
+  </div>
 </section>
 
 <!-- КАТАЛОГ МАТЕРИАЛОВ -->
@@ -307,13 +313,13 @@ summary{cursor:pointer;font-size:14px;color:var(--mute)}
       <summary>Для опытных: свои ключи и сервер</summary>
       <label class="f" for="cfurl">Адрес своего сервера</label>
       <input type="text" id="cfurl" placeholder="пусто = встроенный" inputmode="url">
-      <label class="f" for="gkey">Ключ Google Gemini</label>
+      <label class="f" for="gkey">Ключ Google Gemini (для Nano Banana)</label>
       <input type="password" id="gkey" placeholder="AIza...">
-      <p class="hint">aistudio.google.com → Get API key. Хранится только на этом телефоне.</p>
+      <p class="hint">aistudio.google.com/apikey → Create API key. Для Nano Banana нужна подключённая оплата (Billing). Ключ хранится только на этом телефоне.</p>
       <label class="f" for="tok">Токен Hugging Face (запасной)</label>
       <input type="password" id="tok" placeholder="hf_...">
     </details>
-    <p class="ver">Мебель.AI · версия 15</p>
+    <p class="ver">Мебель.AI · версия 16</p>
   </div>
   <div class="df"><button class="primary" id="saveSet">Сохранить</button></div>
 </dialog>
@@ -456,14 +462,26 @@ async function cloudflare(url){
 }
 const GMODELS=["gemini-3.1-flash-image","gemini-3.1-flash-lite-image","gemini-2.5-flash-image"];
 const b64=blob=>new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(String(fr.result).split(',')[1]);fr.onerror=rej;fr.readAsDataURL(blob)});
-async function gemini(key){
+const ENGINES=[["flux","FLUX · бесплатно","Бесплатно, примерно 80 картинок в день."],["nb2","Nano Banana 2","Google Gemini 3.1 Flash Image: лучше материалы и детали. Около $0.067 за картинку."],["nbpro","Nano Banana Pro","Google Gemini 3 Pro Image: максимальный фотореализм для презентаций. Около $0.134 за картинку."]];
+const NBMODEL={nb2:"gemini-3.1-flash-image",nbpro:"gemini-3-pro-image"};
+let engine=store.get('engine','flux');if(!ENGINES.some(e=>e[0]===engine))engine='flux';
+function drawEngines(){$('engines').innerHTML=ENGINES.map(e=>`<button class="opt" data-e="${e[0]}" aria-pressed="${e[0]===engine}">${e[1]}</button>`).join('');
+  $('engHint').textContent=ENGINES.find(e=>e[0]===engine)[2]+(engine!=='flux'?(store.get('gkey','')?' Нужна подключённая оплата в Google AI Studio.':' Нужен ключ Gemini: «Настройки» → «Для опытных».'):'')}
+$('engines').onclick=e=>{const b=e.target.closest('button');if(!b)return;engine=b.dataset.e;store.set('engine',engine);drawEngines()};
+drawEngines();
+async function aspect(){
+  const im=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=URL.createObjectURL(st.blob)});
+  const r=im.width/im.height;const o={"1:1":1,"4:3":4/3,"3:4":3/4,"3:2":1.5,"2:3":2/3,"16:9":16/9,"9:16":9/16};
+  return Object.entries(o).sort((a,b)=>Math.abs(Math.log(a[1]/r))-Math.abs(Math.log(b[1]/r)))[0][0];
+}
+async function gemini(key,models=GMODELS,cfg={}){
   const imgs=[{inline_data:{mime_type:'image/jpeg',data:await b64(st.blob)}}];
   for(const b of await refBlobs())imgs.push({inline_data:{mime_type:'image/jpeg',data:await b64(b)}});
   const errs=[];
-  for(const m of GMODELS){
+  for(const m of models){
     try{
       const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},
-        body:JSON.stringify({contents:[{parts:[{text:prompt(true)},...imgs]}],generationConfig:{responseModalities:['TEXT','IMAGE']}})});
+        body:JSON.stringify({contents:[{parts:[{text:prompt(true)},...imgs]}],generationConfig:Object.assign({responseModalities:['TEXT','IMAGE']},cfg.imageConfig?{imageConfig:cfg.imageConfig}:{})})});
       const j=await r.json().catch(()=>({}));
       if(!r.ok){const msg=(j.error&&j.error.message)||('HTTP '+r.status);errs.push(m+': '+msg);if(r.status===400&&/API key/i.test(msg))break;continue}
       const parts=j.candidates?.[0]?.content?.parts||[];const img=parts.find(p=>p.inlineData||p.inline_data);
@@ -481,6 +499,12 @@ async function run(){
   $('err').textContent='';st.und='';$('busy').classList.add('on');$('go').disabled=true;window.scrollTo({top:0,behavior:'smooth'});
   const tok=store.get('tok','');let lastErr='';
   try{
+    if(engine!=='flux'){
+      const key=store.get('gkey','');if(!key)throw new Error('NB_NOKEY');
+      $('busyT').textContent='Визуализация (Nano Banana)…';
+      try{await done(await gemini(key,[NBMODEL[engine]],{imageConfig:{aspectRatio:await aspect(),imageSize:'1K'}}));return}
+      catch(e){throw new Error('Nano Banana:\n'+String(e&&e.message||e))}
+    }
     const CF_DEFAULT='https://rgsksscvtmpnuoggquye.supabase.co/functions/v1/mebelai-proxy';
     let cfurl=store.get('cfurl','');if(!cfurl||/workers\.dev/i.test(cfurl))cfurl=CF_DEFAULT;
     try{$('busyT').textContent='Визуализация…';await done(await cloudflare(cfurl));return}
@@ -500,11 +524,13 @@ async function run(){
     throw new Error(lastErr||'unknown');
   }catch(e){
     const m=String(e&&e.message||e);let hint='';
-    if(/neurons|daily free allocation|4006/i.test(m))hint='Дневной бесплатный лимит исчерпан. Отключите «Повышенное качество» в настройках или попробуйте завтра.';
+    if(m==='NB_NOKEY')hint='Для Nano Banana вставьте ключ Google Gemini: «Настройки» → «Для опытных». Или выберите движок «FLUX · бесплатно».';
+    else if(/^Nano Banana/.test(m)&&/quota|RESOURCE_EXHAUSTED|billing|limit: 0/i.test(m))hint='У ключа Gemini не подключена оплата: бесплатного лимита на Nano Banana нет. Подключите Billing в Google AI Studio или выберите «FLUX · бесплатно».';
+    else if(/neurons|daily free allocation|4006/i.test(m))hint='Дневной бесплатный лимит исчерпан. Отключите «Повышенное качество» в настройках или попробуйте завтра.';
     else if(/location|region|country|not supported/i.test(m))hint='Gemini недоступен из вашей страны без VPN.';
     else if(/API key not valid|API_KEY_INVALID|UNAUTHENTICATED/i.test(m))hint='Ключ Gemini не принят: скопируйте его заново.';
     else if(/quota|RESOURCE_EXHAUSTED|billing/i.test(m))hint='Лимит ключа Gemini закончился.';
-    $('err').textContent='Не удалось сделать визуализацию.'+(hint?'\n'+hint:'')+'\n\nТехнические подробности:\n'+m.slice(0,700);
+    $('err').textContent='Не удалось сделать визуализацию.'+(hint?'\n'+hint:'')+(m==='NB_NOKEY'?'':'\n\nТехнические подробности:\n'+m.slice(0,700));
   }finally{$('busy').classList.remove('on');$('go').disabled=!st.blob}
 }
 $('go').onclick=run;
@@ -597,7 +623,7 @@ $('saveSet').onclick=()=>{
   const shop=$('shop').value.trim();if(looksUrl(shop)){$('shop').value='';$('shop').placeholder='Здесь название цеха, не адрес';$('shop').focus();return}
   store.set('shop',shop);store.set('phone',$('phone').value.trim());store.set('sign',$('sign').checked);
   store.set('tok',$('tok').value.trim());store.set('gkey',$('gkey').value.trim());store.set('cfurl',$('cfurl').value.trim().replace(/\/+$/,''));store.set('cfbest',$('cfbest').checked);
-  drawBrand();$('sDlg').close()};
+  drawBrand();drawEngines();$('sDlg').close()};
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
 document.querySelectorAll('dialog').forEach(d=>d.addEventListener('click',e=>{if(e.target===d)d.close()}));
 
