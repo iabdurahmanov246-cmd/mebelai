@@ -69,7 +69,7 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
 </style>
 </head>
 <body>
-<header><b>Мебель<span>.</span>AI <small style="font-weight:400;font-size:12px;opacity:.6">v7</small></b><button class="ghost" id="setBtn">Настройки</button></header>
+<header><b>Мебель<span>.</span>AI <small style="font-weight:400;font-size:12px;opacity:.6">v8</small></b><button class="ghost" id="setBtn">Настройки</button></header>
 <main>
   <section>
     <h1>Покажите клиенту мебель в его комнате</h1>
@@ -120,8 +120,12 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
     <label class="h" for="extra">Подробности</label>
     <textarea id="extra" placeholder="Например: 3 двери, одна зеркальная, высота до потолка, ручки чёрные"></textarea>
     <p class="hint">Можно писать по-русски или по-узбекски. Чем конкретнее, тем точнее результат.</p>
-    <button class="go" id="go" disabled>Сгенерировать</button>
-    <p class="hint">Бесплатно: несколько генераций в день на устройство. Размеры на картинке примерные, это визуализация, не чертёж.</p>
+    <button class="go" id="gem" disabled>Бесплатно в Nano Banana (Gemini)</button>
+    <p class="hint">Откроется приложение Gemini с фото и готовым заданием — останется нажать «Отправить». Сохраните картинку и загрузите её кнопкой «Результат из галереи».</p>
+    <button class="btn" id="resBtn" style="width:100%;margin-top:10px" disabled>Результат из галереи</button>
+    <input type="file" id="resFile" accept="image/*" hidden>
+    <button class="go" id="go" disabled style="background:var(--ink);color:var(--bg)">Сгенерировать в приложении (по ключу)</button>
+    <p class="hint">Работает с ключом Gemini и подключённой оплатой (около 4 центов за картинку). Размеры на картинке примерные, это визуализация, не чертёж.</p>
   </section>
 </main>
 
@@ -158,7 +162,7 @@ $('colors').onclick=e=>{const b=e.target.closest('button');if(!b)return;st.color
 function paint(){
   [['types','type'],['places','place'],['colors','color']].forEach(([id,k])=>$(id).querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.i===st[k])));
   $('mats').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',st.mats.has(+b.dataset.i)));
-  $('go').disabled=!st.blob;
+  $('go').disabled=!st.blob;$('gem').disabled=!st.blob;$('resBtn').disabled=!st.blob;
 }
 paint();
 
@@ -189,6 +193,25 @@ function prompt(){
   return `Add ${t} ${p} in this room. Color: ${c}. ${m?'Finish: '+m+'.':''} ${x?'Details: '+x+'.':''} Keep the room, walls, floor, ceiling, windows, doors, lighting and camera angle exactly unchanged. Photorealistic custom-made furniture, correct scale and perspective, realistic shadows and reflections.`.replace(/\s+/g,' ');
 }
 
+function promptRu(){
+  const T=TYPES[st.type][0].toLowerCase(),P=PLACES[st.place][0].toLowerCase(),C=COLORS[st.color][0].toLowerCase();
+  const M=[...st.mats].map(i=>MATS[i][0].toLowerCase()).join(', ');const x=$('extra').value.trim();
+  return `Отредактируй это фото комнаты: добавь мебель на заказ — ${T}, ${P==='где лучше'?'там, где она лучше всего встанет':P.replace('у ','у ')}. Цвет: ${C}.${M?' Фасады: '+M+'.':''}${x?' Подробности: '+x+'.':''} Комнату, стены, пол, потолок, окна, двери, освещение и ракурс оставь без изменений. Фотореалистично, правильный масштаб и перспектива, реалистичные тени.`;
+}
+// бесплатный путь: открыть Nano Banana в приложении Gemini
+$('gem').onclick=async()=>{
+  const text=promptRu();$('err').textContent='';
+  try{await navigator.clipboard.writeText(text)}catch{}
+  try{
+    const f=new File([st.blob],'komnata.jpg',{type:'image/jpeg'});
+    if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],text});$('err').innerHTML='<span style="color:var(--acc)">В списке выберите Gemini. Если текст не подставился — вставьте его (он уже скопирован).</span>';return}
+  }catch(e){if(e.name==='AbortError')return}
+  window.open('https://gemini.google.com/app','_blank');
+  $('err').innerHTML='<span style="color:var(--acc)">Задание скопировано. В Gemini прикрепите фото комнаты и вставьте текст.</span>';
+};
+$('resBtn').onclick=()=>$('resFile').click();
+$('resFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;e.target.value='';
+  try{const b=await shrink(f,1600);st.result=await stamp(b);showAfter(st.result);saveHist(st.result);$('err').textContent=''}catch{$('err').textContent='Не удалось открыть картинку.'}};
 // генерация: несколько бесплатных Spaces по очереди
 const SPACES=[
   {id:"multimodalart/Qwen-Image-Edit-Fast",steps:8,cfg:1},
