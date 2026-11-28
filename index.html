@@ -67,7 +67,7 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
 </style>
 </head>
 <body>
-<header><b>Мебель<span>.</span>AI <small style="font-weight:400;font-size:12px;opacity:.6">v3</small></b><button class="ghost" id="setBtn">Настройки</button></header>
+<header><b>Мебель<span>.</span>AI <small style="font-weight:400;font-size:12px;opacity:.6">v4</small></b><button class="ghost" id="setBtn">Настройки</button></header>
 <main>
   <section>
     <h1>Покажите клиенту мебель в его комнате</h1>
@@ -194,7 +194,9 @@ async function run(){
           step='загрузка библиотеки';
           const {Client,handle_file}=await gradio();
           step='подключение к '+s.id;
-          const client=await Client.connect(s.id,tok?{hf_token:tok}:{});
+          const host='https://'+s.id.toLowerCase().replace(/[\/.]/g,'-')+'.hf.space/';
+          let client;
+          try{client=await Client.connect(host,tok?{hf_token:tok}:{})}catch(e1){step='подключение (запасное) к '+s.id;client=await Client.connect(s.id,tok?{hf_token:tok}:{})}
           step='генерация';
           const r=await client.predict("/infer",{image:handle_file(st.blob),prompt:prompt(),seed:0,randomize_seed:true,true_guidance_scale:s.cfg,num_inference_steps:s.steps,rewrite_prompt:rewrite});
           const out=r.data[0];const url=typeof out==='string'?out:(out.url||out.path);
