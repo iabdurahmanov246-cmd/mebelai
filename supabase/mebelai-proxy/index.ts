@@ -13,30 +13,45 @@ function cors(origin: string) {
   };
 }
 
-async function toEnglish(text: string): Promise<string> {
-  if (!text) return "";
-  try {
-    const u = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=en&dt=t&q=" + encodeURIComponent(text);
-    const r = await fetch(u, { signal: AbortSignal.timeout(6000) });
-    const j = await r.json();
-    const out = (j?.[0] || []).map((x: unknown[]) => x?.[0] ?? "").join("").trim();
-    return out || text;
-  } catch {
-    return text;
-  }
+const hasCyr = (s: string) => /[\u0400-\u04FF]/.test(s);
+async function viaGoogle(text: string): Promise<string> {
+  const u = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=en&dt=t&q=" + encodeURIComponent(text);
+  const r = await fetch(u, { signal: AbortSignal.timeout(5000), headers: { "User-Agent": "Mozilla/5.0" } });
+  const j = await r.json();
+  return (j?.[0] || []).map((x: unknown[]) => x?.[0] ?? "").join("").trim();
 }
+async function viaMyMemory(text: string): Promise<string> {
+  const src = /[ўқғҳЎҚҒҲ]/.test(text) || !hasCyr(text) ? "uz" : "ru";
+  const u = "https://api.mymemory.translated.net/get?langpair=" + src + "|en&q=" + encodeURIComponent(text.slice(0, 450));
+  const r = await fetch(u, { signal: AbortSignal.timeout(6000) });
+  const j = await r.json();
+  return String(j?.responseData?.translatedText || "").trim();
+}
+// возвращает перевод и каким сервисом он сделан
+async function translate(text: string): Promise<{ en: string; via: string; err?: string }> {
+  if (!text) return { en: "", via: "empty" };
+  const errs: string[] = [];
+  for (const [name, fn] of [["google", viaGoogle], ["mymemory", viaMyMemory]] as const) {
+    try { const out = await fn(text); if (out && !hasCyr(out)) return { en: out, via: name }; errs.push(name + ": empty/cyrillic"); }
+    catch (e) { errs.push(name + ": " + String((e as Error)?.message || e)); }
+  }
+  return { en: text, via: "none", err: errs.join("; ") };
+}
+async function toEnglish(text: string): Promise<string> { return (await translate(text)).en; }
 
 Deno.serve(async (req: Request) => {
   const origin = req.headers.get("Origin") || "";
   const h = cors(origin);
   if (req.method === "OPTIONS") return new Response(null, { headers: h });
   if (req.method !== "POST") {
-    const t = new URL(req.url).searchParams.get("t");
-    if (t) return new Response(JSON.stringify({ en: await toEnglish(t) }), { headers: { ...h, "Content-Type": "application/json" } });
+    const url = new URL(req.url);
+    const m = url.pathname.match(/\/tr\/(.+)$/);
+    const t = url.searchParams.get("t") || (m ? decodeURIComponent(m[1]) : "");
+    if (t) return new Response(JSON.stringify(await translate(t)), { headers: { ...h, "Content-Type": "application/json" } });
     try {
       const r = await fetch(WORKER + "/ping");
       const tx = await r.text();
-      return new Response(JSON.stringify({ ok: r.ok, proxy: "mebelai-proxy v2", worker: tx.slice(0, 200) }), { headers: { ...h, "Content-Type": "application/json" } });
+      return new Response(JSON.stringify({ ok: r.ok, proxy: "mebelai-proxy v3", worker: tx.slice(0, 200) }), { headers: { ...h, "Content-Type": "application/json" } });
     } catch (e) {
       return new Response(JSON.stringify({ ok: false, error: String(e) }), { status: 502, headers: { ...h, "Content-Type": "application/json" } });
     }
